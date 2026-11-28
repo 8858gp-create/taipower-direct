@@ -1,0 +1,47 @@
+name: Fetch all direct (每2分鐘）
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 1 }
+
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: "pip" }
+
+      - run: pip install requests
+
+      - name: Fetch (direct)
+        run: python scripts/fetch_all_direct.py
+
+      - name: Commit and push
+        run: |
+          git add data/
+          if git diff --cached --quiet; then
+            echo "no new data"
+            exit 0
+          fi
+
+          TS=$(git diff --cached --name-only | grep '^data/' | head -1 | xargs basename | sed 's/\..*//')
+
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          git commit -m "direct: ${TS}"
+
+          git pull --rebase
+
+          git push
+
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
