@@ -2,10 +2,6 @@ name: Fetch all direct (每2分鐘）
 
 on:
   workflow_dispatch:
-  # GitHub 內建排程（UTC；GitHub 最短 5 分鐘，寫 */2 實際約每 5 分鐘一班。
-  # 要真正的每 2 分鐘，仍需 cron-job.org + token 觸發 dispatch，見 README。）
-  schedule:
-    - cron: '*/2 * * * *'
 
 # 新的觸發排隊時等正在跑的跑完，不取消它（跑一次通常 1 分鐘內，不會塞車）
 concurrency:
