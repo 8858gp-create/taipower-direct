@@ -25,8 +25,9 @@ runner IP 不同，所以策略就是「高頻硬碰硬」：每 2 分鐘跑一�
     reserve2020–reserve2025  歷年備轉容量 csv（6 檔）
   月報入口頁（每月更新 → 每天抓）：
     monthly_u040–monthly_u047  月報 PDF 入口頁（8 頁；不是資料檔本身，
-    PDF 本體在頁面 iframe／JS 後面，程式會嘗試抓 PDF，
-    找不到連結就改存頁面本身，逐檔比對雜湊）
+    PDF 連結中間有段亂數產生，疑似需 JS 渲染（Playwright 掃頁面）
+    才找得到；程式先用靜態抓法試，找不到連結就改存頁面本身，
+    逐檔比對雜湊，之後再視情況改用 Playwright）
   開放資料月更歷史檔（每月更新 → 每天抓）：
     region_flow      各區域間電力潮流 json（d006009，約 5MB，2026-04-01～06-30）
 
@@ -56,7 +57,9 @@ runner IP 不同，所以策略就是「高頻硬碰硬」：每 2 分鐘跑一�
 不一樣才寫檔——五十次機會裡重複抓到的同一份資料不會重複存、也不會重複 commit。
 
 容錯：每條獨立 try/except，一條壞掉（403、斷線、解析失敗）不會拖垮其他條；
-結尾彙整成功 / 跳過 / 失敗數。全部都失敗才 exit 1。
+結尾彙整成功 / 跳過 / 失敗數。全部都失敗也回傳成功（exit 0）：
+11 條全掛是抽籤沒中，不是程式壞掉，GitHub 不必為此寄失敗通知信；
+執行結果看 log 結尾的統計行。
 
 速度：全部並行跑；HTTP 403 是 CloudFront 按 IP 擋，
 同一個 runner 重試也沒用，所以 403 不重試、直接放棄該條；
@@ -407,9 +410,11 @@ def run():
         for f in as_completed(futs):
             counts[f.result()] += 1
     log.info(f"完成：成功 {counts['ok']} / 跳過 {counts['skip']} / 失敗 {counts['fail']}")
-    # 全部都失敗才算失敗；部分成功、或全部跳過（無新資料）都算成功
-    return counts["ok"] + counts["skip"] > 0
+    # 全部都失敗也算執行成功（exit 0）：全掛是抽籤沒中，不是程式壞掉，
+    # GitHub 不必為此寄失敗通知信。執行結果看 log 結尾的統計行。
+    return True
 
 
 if __name__ == "__main__":
-    sys.exit(0 if run() else 1)
+    run()
+    sys.exit(0)
