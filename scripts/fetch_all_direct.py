@@ -42,6 +42,11 @@ runner IP 不同，所以策略就是「高頻硬碰硬」：每 2 分鐘跑一�
 容錯：每條獨立 try/except，一條壞掉（403、斷線、解析失敗）不會拖垮其他條；
 結尾彙整成功 / 跳過 / 失敗數。全部都失敗才 exit 1。
 
+速度：11 條用執行緒並行跑；HTTP 403 是 CloudFront 按 IP 擋，
+同一個 runner 重試也沒用，所以 403 不重試、直接放棄該條；
+其他錯誤最多重試 1 次。單次執行通常 1 分鐘內完成，
+配得上每 2 分鐘觸發一次的排程，不會還沒跑完就被下一次取消。
+
 不需環境變數、不需 token。失敗時把回應內容前 500 字記進 log。
 User-Agent 用瀏覽器 UA（模仿一開始直接打開有抓到的那次）。
 """
@@ -51,6 +56,7 @@ import re
 import sys
 import time
 import logging
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
@@ -182,9 +188,11 @@ def filename_for(series, text, now):
 # ── 下載（直連，不經 Worker）──────────────────────────────────────────────
 
 def fetch(file_key, url, timeout=20):
-    for attempt in range(1, 4):
+    """最多試 2 次。HTTP 403 是 CloudFront 按 IP 擋，同一個 runner 重試也沒用，
+    直接放棄不重試；其他錯誤才重試 1 次。"""
+    for attempt in range(1, 3):
         try:
-            log.info(f"[{attempt}/3] 取得 {file_key}：{url}")
+            log.info(f"[{attempt}/2] 取得 {file_key}：{url}")
             resp = requests.get(url, headers=HEADERS, timeout=timeout)
             resp.raise_for_status()
             log.info(f"成功 {len(resp.content)} bytes")
@@ -196,10 +204,12 @@ def fetch(file_key, url, timeout=20):
             except Exception:
                 pass
             log.warning(f"HTTP {e.response.status_code}：{body!r}")
+            if e.response.status_code == 403:
+                return None
         except requests.RequestException as e:
             log.warning(f"連線錯誤: {e}")
-        if attempt < 3:
-            time.sleep(5 * attempt)
+        if attempt < 2:
+            time.sleep(3)
     return None
 
 
@@ -224,7 +234,7 @@ def run_series(s, now):
             log.info(f"{s['key']}：今日已抓過，跳過")
             return "skip"
 
-        raw = fetch(s["key"], s["url"], timeout=60 if s["key"] == "region_flow" else 20)
+        raw = fetch(s["key"], s["url"], timeout=30 if s["key"] == "region_flow" else 20)
         if raw is None:
             log.error(f"{s['key']} 失敗，跳過")
             return "fail"
@@ -249,9 +259,11 @@ def run_series(s, now):
 def run():
     now = datetime.now(TAIPEI)
     counts = {"ok": 0, "skip": 0, "fail": 0}
-    for s in SERIES:
-        counts[run_series(s, now)] += 1
-        time.sleep(1)
+    # 11 條並行跑：最慢的一條決定總時間，通常 1 分鐘內完成
+    with ThreadPoolExecutor(max_workers=len(SERIES)) as ex:
+        futs = {ex.submit(run_series, s, now): s["key"] for s in SERIES}
+        for f in as_completed(futs):
+            counts[f.result()] += 1
     log.info(f"完成：成功 {counts['ok']} / 跳過 {counts['skip']} / 失敗 {counts['fail']}")
     # 全部都失敗才算失敗；部分成功、或全部跳過（無新資料）都算成功
     return counts["ok"] + counts["skip"] > 0
