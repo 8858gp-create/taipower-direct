@@ -3,6 +3,11 @@ name: Fetch all direct (每2分鐘）
 on:
   workflow_dispatch:
 
+# 新的觸發排隊時等正在跑的跑完，不取消它（跑一次通常 1 分鐘內，不會塞車）
+concurrency:
+  group: fetch-all-direct
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
