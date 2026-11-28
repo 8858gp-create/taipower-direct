@@ -103,11 +103,9 @@
 5. 各帳號的 repo 各存各的資料，一周或一個月再彙整一次
   （檔名 + SHA 都一樣，直接合併，不會重複）。
 
-## cron-job.org 設定（每 2 分鐘，真正的 2 分鐘排程）
+## cron-job.org 設定（每 2 分鐘）
 
-這個 repo 已經開了 GitHub 內建排程（`*/2 * * * *`），但 GitHub 最短只能
-5 分鐘，實際約每 5 分鐘一班。要真正的每 2 分鐘，仍需 cron-job.org 觸發
-dispatch（見下方）；內建排程只是先讓它跑著。
+不要用 GitHub 內建排程（會延遲）。用 cron-job.org 觸發 dispatch：
 
 先在 GitHub 生一個 token（Settings → Developer settings → Personal access
 tokens → Fine-grained tokens，選這個 repo，權限開 Actions：Read and write；
