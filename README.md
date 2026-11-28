@@ -50,9 +50,10 @@
 ## 部署步驟（每個帳號各做一份）
 
 1. 在 GitHub 建一個新的 **公開** repo（例如 `taipower-direct`）。
-2. 把這包的三個檔案放進去（保持目錄結構）：
+2. 把這包的四個檔案放進去（保持目錄結構）：
    - `scripts/fetch_all_direct.py`
    - `.github/workflows/fetch_all_direct.yml`
+   - `requirements.txt`（repo 根目錄，pip cache 要用它）
    - `README.md`（本檔案）
 3. 到 repo 的 Actions 頁，手動跑一次 `Fetch all direct`，確認會動。
    第一次跑很可能 403（抽到被擋的 IP），多跑幾次就會有成功的。
