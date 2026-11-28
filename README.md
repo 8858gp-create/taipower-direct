@@ -80,9 +80,10 @@
 - **SHA 去重**：抓到先算 SHA-256，跟磁碟上同名檔案比對，一樣跳過不存，
   不一樣才寫檔。重複抓到的同一份資料不會重複存、也不會重複 commit。
 - **月報入口頁**：`monthly_u040`–`monthly_u047` 不是資料檔，是月報 PDF 的
-  入口頁。程式會抓頁面裡的 PDF 連結下載（每頁最多 5 個），找不到連結就改存
-  頁面本身；如果台電改版把 PDF 連結藏進 JS 裡，程式會只存到頁面，需要再調整
-  解析方式。PDF 與頁面都逐檔比對 SHA。
+  入口頁。PDF 連結中間有段亂數產生，以前要靠 Playwright 這類工具掃整個頁面
+  才找得到連結。程式先用靜態抓法試（抓頁面裡的 PDF 連結下載，每頁最多 5 個），
+  找不到連結就改存頁面本身；如果靜態抓法找不到連結，之後再改用 Playwright。
+  PDF 與頁面都逐檔比對 SHA。
 - **容錯**：每條獨立執行，一條壞掉（403、斷線、解析失敗）不會拖垮其他條；
   全部都失敗才 exit 1。
 - **速度**：11 條並行跑，403 不重試（同一個 IP 重試也沒用），
@@ -102,7 +103,11 @@
 5. 各帳號的 repo 各存各的資料，一周或一個月再彙整一次
   （檔名 + SHA 都一樣，直接合併，不會重複）。
 
-## cron-job.org 設定（每 2 分鐘）
+## cron-job.org 設定（每 2 分鐘，真正的 2 分鐘排程）
+
+這個 repo 已經開了 GitHub 內建排程（`*/2 * * * *`），但 GitHub 最短只能
+5 分鐘，實際約每 5 分鐘一班。要真正的每 2 分鐘，仍需 cron-job.org 觸發
+dispatch（見下方）；內建排程只是先讓它跑著。
 
 先在 GitHub 生一個 token（Settings → Developer settings → Personal access
 tokens → Fine-grained tokens，選這個 repo，權限開 Actions：Read and write；
@@ -123,5 +128,6 @@ tokens → Fine-grained tokens，選這個 repo，權限開 Actions：Read and w
 
 - 某次執行 403：正常，表示那次抽到的 runner IP 被 CloudFront 擋了，
   2 分鐘後下一次會重抽。看一段時間內的成功次數就知道放行率。
-- 全部 11 條都失敗：workflow 會顯示失敗（exit 1），log 裡有每條的回應內容前 500 字。
+- 全部 25 條都失敗：workflow 仍顯示成功（程式全掛也回傳 exit 0），
+  GitHub 不會寄失敗通知信；執行結果看 log 結尾的「完成：成功 X / 跳過 X / 失敗 X」。
 - `no new data`：這次沒抓到新東西（SHA 都相同），正常，不會產生 commit。
